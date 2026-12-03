@@ -1,0 +1,50 @@
+# ---- Bí mật: KHÔNG BAO GIỜ commit ----
+.env
+.env.*
+*.pem
+*.key
+credentials
+.aws/
+samconfig.local.toml
+
+# ---- AWS SAM ----
+.aws-sam/
+samconfig.toml.bak
+
+# ---- Node.js ----
+node_modules/
+npm-debug.log*
+yarn-error.log*
+dist/
+build/
+coverage/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# ---- IDE và hệ điều hành ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---- Tệp tạm của Office và draw.io ----
+~$*
+*.bkp
+.$*.bkp
+*.dtmp
+
+# ---- Bổ sung từ .gitignore mẫu Python trên GitHub ----
+*.log
+htmlcov/
+.coverage
+.coverage.*
+.tox/
+.ipynb_checkpoints

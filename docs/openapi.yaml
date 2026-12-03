@@ -1,0 +1,1044 @@
+openapi: 3.0.3
+info:
+  title: Risk Scoring API
+  version: 0.1.0
+  license:
+    url: https://example.com/internal
+    name: Internal use
+  description: |
+    API chấm điểm rủi ro lừa đảo của tài khoản nhận trước khi chuyển tiền, kèm app ngân hàng mô phỏng,
+    cổng báo cáo cộng đồng và trang quản trị. Khung này khớp với mục 3.2 (use case), 3.3 (sequence)
+    và 3.4 (DynamoDB) của báo cáo. Khi code đổi, sửa file này trước.
+
+    Quy ước chung:
+    - Định dạng JSON, UTF-8. Thời gian dạng ISO 8601 theo UTC. Tiền là số nguyên theo đồng (VND).
+    - Xác thực: token Cognito (header Authorization: Bearer) cho người dùng và admin;
+      API key (header x-api-key) cho đối tác tích hợp, chỉ dùng được ở POST /v1/risk-check.
+    - Danh sách có phân trang: tham số limit (1 đến 50, mặc định 20) và next_token (chuỗi mờ do server trả).
+    - Mọi lỗi dùng cùng một cấu trúc (schema Error). Mức rủi ro trả về chỉ gồm mức, điểm và mã lý do,
+      không bao giờ trả số báo cáo hay số lượt kiểm tra (chống dò tài khoản, QĐ06 và QĐ08).
+servers:
+  - url: https://{apiId}.execute-api.{region}.amazonaws.com
+    variables:
+      apiId:
+        default: abcd1234
+      region:
+        default: ap-southeast-1
+tags:
+  - name: Identity
+    description: UC06
+  - name: Risk
+    description: UC01
+  - name: Transfer
+    description: UC02
+  - name: Report
+    description: UC03 và UC04
+  - name: Appeal
+    description: UC05 và UC09
+  - name: Admin
+    description: UC07 và UC08
+
+security:
+  - CognitoJwt: []
+
+paths:
+  /v1/me:
+    get:
+      tags: [Identity]
+      operationId: getMe
+      summary: Thông tin người dùng đang đăng nhập (UC06)
+      description: App dùng để biết vai trò và chuyển người dùng đến đúng màn hình. Đăng ký, đăng nhập và OTP do Cognito xử lý, không có endpoint riêng.
+      responses:
+        '200':
+          description: Thông tin người dùng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/risk-check:
+    post:
+      tags: [Risk]
+      operationId: riskCheck
+      summary: Kiểm tra rủi ro của tài khoản nhận (UC01)
+      description: |
+        Đối tác gọi bằng API key; trong demo, app ngân hàng mô phỏng gọi bằng token của người gửi.
+        Tăng bộ đếm lượt kiểm tra của người gọi (QĐ06). Thiếu sender_context thì chấm một phần (QĐ09).
+      security:
+        - CognitoJwt: []
+        - ApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskCheckRequest'
+            example:
+              receiver_account_number: '0123456789'
+              bank_code: VCB
+              amount: 2000000
+              note: chuyen tien dat coc
+              sender_context:
+                avg_tx_amount_30d: 400000
+                is_first_time_recipient: true
+      responses:
+        '200':
+          description: Kết quả chấm điểm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiskCheckResult'
+              example:
+                level: RED
+                score: 85
+                partial: false
+                reasons:
+                  - code: VERIFIED_REPORTS_HIGH
+                    message: Tài khoản này đã bị nhiều người báo cáo lừa đảo.
+                  - code: FIRST_TIME_RECIPIENT
+                    message: Bạn chưa từng chuyển tiền cho tài khoản này.
+                receiver_name_masked: NGUYEN V* A
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /v1/accounts/me:
+    get:
+      tags: [Transfer]
+      operationId: listMyAccounts
+      summary: Tài khoản của người dùng trong app mô phỏng
+      description: Dùng cho màn hình chuyển tiền (số dư) và khiếu nại (UC05). Chỉ chủ tài khoản thấy risk_summary.
+      responses:
+        '200':
+          description: Danh sách tài khoản của người gọi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Account'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/transfers:
+    post:
+      tags: [Transfer]
+      operationId: createTransfer
+      summary: Chuyển tiền mô phỏng (UC02)
+      description: |
+        Server tự tính lại mức rủi ro tại thời điểm chuyển (không tin mức do app gửi lên) và không tăng bộ đếm QĐ06.
+        Mức Xanh hoặc Vàng: ghi Nợ, Có trong một transaction, trả 200 COMPLETED.
+        Mức Đỏ: lưu lệnh ON_HOLD (30 phút), trả 202; người gửi xác nhận lại qua /confirm.
+        Nếu không chấm điểm được, trả 503 trừ khi accept_unchecked = true (người gửi chọn vẫn chuyển).
+        Gọi lại với cùng Idempotency-Key trong 24 giờ trả đúng kết quả của lần đầu.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Chuỗi duy nhất do app sinh cho mỗi lần người gửi bấm chuyển (ví dụ UUID).
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferRequest'
+            example:
+              sender_account_id: ACC-0001
+              receiver_account_number: '0123456789'
+              bank_code: VCB
+              amount: 2000000
+              note: chuyen tien dat coc
+              accept_unchecked: false
+      responses:
+        '200':
+          description: Chuyển tiền thành công (COMPLETED), hoặc kết quả lần đầu khi gọi trùng key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '202':
+          description: Lệnh mức Đỏ đang giữ (ON_HOLD), cần xác nhận lại trước hold_expires_at
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: Số dư không đủ (INSUFFICIENT_BALANCE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /v1/transfers/{transfer_id}:
+    get:
+      tags: [Transfer]
+      operationId: getTransfer
+      summary: Xem một lệnh chuyển tiền
+      description: Nếu lệnh ON_HOLD đã quá hạn, lần đọc này ghi CANCELLED (đánh giá khi truy cập, mục 3.4.5).
+      parameters:
+        - $ref: '#/components/parameters/TransferId'
+      responses:
+        '200':
+          description: Lệnh chuyển tiền
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/transfers/{transfer_id}/confirm:
+    post:
+      tags: [Transfer]
+      operationId: confirmTransfer
+      summary: Xác nhận lại lệnh mức Đỏ (UC02)
+      description: Chỉ thực hiện khi lệnh đang ON_HOLD và chưa quá hold_expires_at; quá hạn thì ghi CANCELLED và trả 409 HOLD_EXPIRED.
+      parameters:
+        - $ref: '#/components/parameters/TransferId'
+      responses:
+        '200':
+          description: Đã thực hiện (COMPLETED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: Số dư không đủ (INSUFFICIENT_BALANCE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v1/evidence-upload-urls:
+    post:
+      tags: [Report, Appeal]
+      operationId: createEvidenceUploadUrls
+      summary: Xin URL tải ảnh bằng chứng lên S3 (UC03, UC05)
+      description: |
+        Bước 1 của gửi báo cáo hoặc khiếu nại. Trả resource_id (dùng ở bước 2) và, cho mỗi ảnh, một presigned POST
+        có điều kiện kích thước 1 byte đến 5 MB và kiểu image/jpeg hoặc image/png. App tải ảnh thẳng lên S3,
+        Lambda không nhận file.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadUrlsRequest'
+            example:
+              purpose: REPORT
+              count: 2
+              content_types: [image/png, image/jpeg]
+      responses:
+        '200':
+          description: Danh sách URL tải lên (hết hạn sau expires_in giây)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadUrls'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/reports:
+    post:
+      tags: [Report]
+      operationId: createReport
+      summary: Gửi báo cáo lừa đảo (UC03)
+      description: |
+        Bước 2 sau khi tải ảnh lên S3. Cần từ 1 đến 5 ảnh (QĐ03); server kiểm tra từng khóa có tồn tại,
+        đúng tiền tố của resource_id và không quá 5 MB. Mỗi người chỉ báo cáo một lần cho một tài khoản (409 ALREADY_REPORTED).
+        Báo cáo ở trạng thái PENDING, chưa tính vào điểm cho đến khi admin duyệt (QĐ04).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportCreate'
+            example:
+              resource_id: 0b7f3c1e-8d2a-4c55-9a10-5e6f7a8b9c0d
+              account_number: '0123456789'
+              bank_code: VCB
+              channel: Zalo
+              description: Mua hang ma, chuyen xong bi chan
+              evidence_keys:
+                - rep/0b7f3c1e-8d2a-4c55-9a10-5e6f7a8b9c0d/1.png
+      responses:
+        '201':
+          description: Báo cáo đã được lưu (PENDING)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: 'Ảnh không hợp lệ (EVIDENCE_INVALID): thiếu ảnh, hơn 5 ảnh, ảnh không có trên S3 hoặc quá 5 MB'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v1/reports/mine:
+    get:
+      tags: [Report]
+      operationId: listMyReports
+      summary: Các báo cáo do người dùng đã gửi
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/NextToken'
+      responses:
+        '200':
+          description: Danh sách báo cáo của người gọi, mới nhất trước
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/admin/reports:
+    get:
+      tags: [Report]
+      operationId: adminListReports
+      summary: Danh sách báo cáo chờ duyệt (UC04)
+      description: Chỉ admin. Mặc định status = PENDING, đọc từ chỉ mục hàng đợi.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING]
+            default: PENDING
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/NextToken'
+      responses:
+        '200':
+          description: Danh sách báo cáo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/reports/{report_id}:
+    get:
+      tags: [Report]
+      operationId: adminGetReport
+      summary: Chi tiết báo cáo kèm đường dẫn xem ảnh (UC04)
+      description: evidence_urls là presigned URL tải xuống từ S3, hết hạn sau vài phút.
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: Chi tiết báo cáo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportDetail'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Report]
+      operationId: adminReviewReport
+      summary: Duyệt hoặc từ chối báo cáo (UC04)
+      description: |
+        Chỉ khi báo cáo đang PENDING (mỗi báo cáo chỉ duyệt một lần, nếu không trả 409 INVALID_STATE).
+        Cập nhật trạng thái và ghi audit log trong cùng một transaction; nếu APPROVED thì gửi sự kiện vào SQS để Worker tính lại điểm.
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportReview'
+            example:
+              status: APPROVED
+              reason: Ảnh chụp tin nhắn chứng minh rõ ràng
+      responses:
+        '200':
+          description: Báo cáo sau khi cập nhật
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/appeals:
+    post:
+      tags: [Appeal]
+      operationId: createAppeal
+      summary: Chủ tài khoản gửi khiếu nại (UC05)
+      description: |
+        Chỉ chủ tài khoản trong app mô phỏng (403 nếu không phải chủ). Tài khoản phải có ít nhất một báo cáo APPROVED
+        (422 NOTHING_TO_APPEAL) và chưa có khiếu nại PENDING (409 INVALID_STATE). Ảnh bằng chứng là tùy chọn, tối đa 5,
+        tải qua /v1/evidence-upload-urls với purpose = APPEAL.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppealCreate'
+            example:
+              resource_id: 5c2a9d4e-1f3b-4e8a-b6c7-0d1e2f3a4b5c
+              account_id: ACC-0042
+              message: Tôi không lừa đảo ai, tài khoản của tôi bị báo cáo nhầm.
+              evidence_keys: []
+      responses:
+        '201':
+          description: Khiếu nại đã được lưu (PENDING)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appeal'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: Không có báo cáo đã xác minh để khiếu nại (NOTHING_TO_APPEAL) hoặc ảnh không hợp lệ (EVIDENCE_INVALID)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v1/appeals/mine:
+    get:
+      tags: [Appeal]
+      operationId: listMyAppeals
+      summary: Các khiếu nại của chủ tài khoản kèm trạng thái và lý do của admin (UC05)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/NextToken'
+      responses:
+        '200':
+          description: Danh sách khiếu nại của người gọi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppealPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/admin/appeals:
+    get:
+      tags: [Appeal]
+      operationId: adminListAppeals
+      summary: Danh sách khiếu nại chờ xử lý (UC09)
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING]
+            default: PENDING
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/NextToken'
+      responses:
+        '200':
+          description: Danh sách khiếu nại
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppealPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/appeals/{appeal_id}:
+    get:
+      tags: [Appeal]
+      operationId: adminGetAppeal
+      summary: Chi tiết khiếu nại kèm bằng chứng và các báo cáo liên quan (UC09)
+      parameters:
+        - $ref: '#/components/parameters/AppealId'
+      responses:
+        '200':
+          description: Chi tiết khiếu nại
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppealDetail'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Appeal]
+      operationId: adminDecideAppeal
+      summary: Chấp nhận hoặc từ chối khiếu nại (UC09)
+      description: |
+        Bắt buộc có lý do. Chỉ khi khiếu nại đang PENDING (409 INVALID_STATE nếu admin khác đã xử lý).
+        ACCEPTED: các báo cáo APPROVED của tài khoản chuyển sang REMOVED và gửi sự kiện vào SQS để Worker tính lại điểm.
+      parameters:
+        - $ref: '#/components/parameters/AppealId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppealDecision'
+            example:
+              status: ACCEPTED
+              reason: Chủ tài khoản cung cấp đủ bằng chứng
+      responses:
+        '200':
+          description: Khiếu nại sau khi cập nhật
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appeal'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/admin/api-keys:
+    get:
+      tags: [Admin]
+      operationId: adminListApiKeys
+      summary: Danh sách API key của đối tác (UC07)
+      description: Đọc từ API Gateway; không trả lại giá trị key.
+      responses:
+        '200':
+          description: Danh sách key
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [api_keys]
+                properties:
+                  api_keys:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApiKey'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin]
+      operationId: adminCreateApiKey
+      summary: Tạo API key cho đối tác (UC07)
+      description: Tạo key trên API Gateway, gán Usage Plan, ghi audit log. Giá trị key chỉ hiện một lần trong phản hồi này.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiKeyCreate'
+            example:
+              partner_name: Bank Demo A
+              usage_plan: standard
+      responses:
+        '201':
+          description: Key mới (kèm giá trị key, chỉ hiện một lần)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyCreated'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/admin/api-keys/{key_id}:
+    patch:
+      tags: [Admin]
+      operationId: adminUpdateApiKey
+      summary: Đổi Usage Plan của key (UC07)
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usage_plan]
+              properties:
+                usage_plan:
+                  type: string
+                  enum: [basic, standard, premium]
+      responses:
+        '200':
+          description: Key sau khi cập nhật
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKey'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Admin]
+      operationId: adminRevokeApiKey
+      summary: Thu hồi key, có hiệu lực ngay (UC07)
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      responses:
+        '204':
+          description: Đã thu hồi
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/stats:
+    get:
+      tags: [Admin]
+      operationId: adminGetStats
+      summary: Thống kê kết quả kiểm tra (UC08)
+      parameters:
+        - name: range
+          in: query
+          schema:
+            type: string
+            enum: [1d, 7d, 30d]
+            default: 7d
+      responses:
+        '200':
+          description: Số liệu theo ngày và tổng trong khoảng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stats'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    CognitoJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token ID/Access của Cognito User Pool. Endpoint /v1/admin/* yêu cầu nhóm admin trong token.
+    ApiKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: API key của đối tác, gắn với một Usage Plan; chỉ dùng cho POST /v1/risk-check.
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+    NextToken:
+      name: next_token
+      in: query
+      description: Chuỗi mờ lấy từ phản hồi trước.
+      schema: { type: string }
+    TransferId:
+      name: transfer_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ReportId:
+      name: report_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AppealId:
+      name: appeal_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    KeyId:
+      name: key_id
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: Dữ liệu thiếu hoặc sai định dạng (VALIDATION_ERROR)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Thiếu, sai hoặc hết hạn token / API key (UNAUTHENTICATED)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: 'Không đủ quyền: sai vai trò, không phải chủ tài khoản hoặc key bị thu hồi (FORBIDDEN)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Không có đối tượng (NOT_FOUND, RECEIVER_NOT_FOUND)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Xung đột trạng thái (ALREADY_REPORTED, INVALID_STATE, HOLD_EXPIRED, DUPLICATE_PARTNER)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Vượt giới hạn kiểm tra trong ngày (QĐ06) hoặc Usage Plan (RATE_LIMITED)
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: Chưa kiểm tra được (CHECK_UNAVAILABLE); app hiển thị "Chưa kiểm tra được"
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+        request_id:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+    Me:
+      type: object
+      required: [user_id, email, role]
+      properties:
+        user_id: { type: string }
+        email: { type: string, format: email }
+        role:
+          type: string
+          enum: [USER, ADMIN]
+    Level:
+      type: string
+      enum: [GREEN, YELLOW, RED]
+      description: Xanh 0 đến 29, Vàng 30 đến 59, Đỏ từ 60 (QĐ02).
+    Reason:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - VERIFIED_REPORTS_HIGH
+            - VERIFIED_REPORTS_LOW
+            - LOOKUP_SPIKE
+            - AMOUNT_ABOVE_AVERAGE
+            - FIRST_TIME_RECIPIENT
+            - SUSPICIOUS_NOTE
+        message:
+          type: string
+          description: Câu giải thích dễ hiểu, không chứa số báo cáo hay số lượt kiểm tra.
+    SenderContext:
+      type: object
+      description: Dữ liệu do app tính. Thiếu thì chấm một phần (QĐ09).
+      properties:
+        avg_tx_amount_30d:
+          type: integer
+          minimum: 0
+          description: Trung bình số tiền các lệnh chuyển 30 ngày gần nhất, đồng.
+        is_first_time_recipient:
+          type: boolean
+    RiskCheckRequest:
+      type: object
+      required: [receiver_account_number, bank_code, amount]
+      properties:
+        receiver_account_number: { type: string, pattern: '^[0-9]{6,20}$' }
+        bank_code: { type: string, maxLength: 16 }
+        amount: { type: integer, minimum: 1, description: 'Số tiền, đồng.' }
+        note: { type: string, maxLength: 200 }
+        sender_context: { $ref: '#/components/schemas/SenderContext' }
+    RiskCheckResult:
+      type: object
+      required: [level, score, partial, reasons]
+      properties:
+        level: { $ref: '#/components/schemas/Level' }
+        score: { type: integer, minimum: 0, maximum: 100 }
+        partial:
+          type: boolean
+          description: true nếu thiếu sender_context nên chỉ chấm một phần.
+        reasons:
+          type: array
+          items: { $ref: '#/components/schemas/Reason' }
+        receiver_name_masked:
+          type: string
+          nullable: true
+          description: Tên chủ tài khoản đã che, chỉ có khi tài khoản thuộc app mô phỏng (QĐ08).
+    RiskSummary:
+      type: object
+      description: Chỉ chủ tài khoản thấy (UC05).
+      properties:
+        verified_report_count: { type: integer }
+        reasons:
+          type: array
+          items: { $ref: '#/components/schemas/Reason' }
+        has_pending_appeal: { type: boolean }
+    Account:
+      type: object
+      required: [account_id, account_number, balance, currency]
+      properties:
+        account_id: { type: string, example: ACC-0001 }
+        account_number: { type: string }
+        holder_name_masked: { type: string }
+        balance: { type: integer, description: 'Số dư, số nguyên theo đồng.' }
+        currency: { type: string, example: VND }
+        risk_summary: { $ref: '#/components/schemas/RiskSummary' }
+    TransferRequest:
+      type: object
+      required: [sender_account_id, receiver_account_number, bank_code, amount]
+      properties:
+        sender_account_id: { type: string }
+        receiver_account_number: { type: string, pattern: '^[0-9]{6,20}$' }
+        bank_code: { type: string, maxLength: 16 }
+        amount: { type: integer, minimum: 1 }
+        note: { type: string, maxLength: 200 }
+        accept_unchecked:
+          type: boolean
+          default: false
+          description: true nếu người gửi chọn vẫn chuyển khi hệ thống chưa kiểm tra được.
+    Transfer:
+      type: object
+      required: [transfer_id, status, amount, created_at]
+      properties:
+        transfer_id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [COMPLETED, ON_HOLD, CANCELLED]
+        sender_account_id: { type: string }
+        receiver_account_number: { type: string }
+        amount: { type: integer }
+        note: { type: string }
+        risk_level:
+          type: string
+          enum: [GREEN, YELLOW, RED, UNCHECKED]
+        risk_score: { type: integer, nullable: true }
+        reasons:
+          type: array
+          items: { $ref: '#/components/schemas/Reason' }
+        hold_expires_at:
+          type: string
+          format: date-time
+          description: Chỉ có khi ON_HOLD.
+        balance_after:
+          type: integer
+          description: Số dư của người gửi sau khi chuyển; chỉ có khi COMPLETED.
+        created_at: { type: string, format: date-time }
+    UploadUrlsRequest:
+      type: object
+      required: [purpose, count, content_types]
+      properties:
+        purpose:
+          type: string
+          enum: [REPORT, APPEAL]
+        count: { type: integer, minimum: 1, maximum: 5 }
+        content_types:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            type: string
+            enum: [image/jpeg, image/png]
+    UploadUrls:
+      type: object
+      required: [resource_id, expires_in, uploads]
+      properties:
+        resource_id:
+          type: string
+          format: uuid
+          description: Mã báo cáo hoặc khiếu nại sẽ tạo ở bước 2; cũng là tiền tố khóa S3.
+        expires_in: { type: integer, example: 300 }
+        uploads:
+          type: array
+          items:
+            type: object
+            required: [key, url, fields]
+            properties:
+              key: { type: string, example: 'rep/0b7f.../1.png' }
+              url: { type: string, format: uri }
+              fields:
+                type: object
+                additionalProperties: { type: string }
+                description: Các trường form bắt buộc gửi kèm file trong presigned POST.
+    ReportCreate:
+      type: object
+      required: [resource_id, account_number, bank_code, channel, description, evidence_keys]
+      properties:
+        resource_id: { type: string, format: uuid }
+        account_number: { type: string, pattern: '^[0-9]{6,20}$' }
+        bank_code: { type: string, maxLength: 16 }
+        channel: { type: string, maxLength: 32, description: 'Kênh kẻ lừa đảo tiếp cận, ví dụ Zalo, Facebook.' }
+        description: { type: string, maxLength: 1000 }
+        evidence_keys:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: { type: string }
+    Report:
+      type: object
+      required: [report_id, status, created_at]
+      properties:
+        report_id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED, REMOVED]
+        bank_code: { type: string }
+        channel: { type: string }
+        account_number_masked:
+          type: string
+          description: Số tài khoản bị báo cáo đã che bớt.
+        created_at: { type: string, format: date-time }
+        reviewed_at: { type: string, format: date-time, nullable: true }
+        review_reason: { type: string, nullable: true }
+    ReportDetail:
+      allOf:
+        - $ref: '#/components/schemas/Report'
+        - type: object
+          properties:
+            description: { type: string }
+            reporter_id: { type: string }
+            evidence_urls:
+              type: array
+              items: { type: string, format: uri }
+              description: Presigned URL tải xuống, hết hạn sau vài phút.
+    ReportReview:
+      type: object
+      required: [status, reason]
+      properties:
+        status:
+          type: string
+          enum: [APPROVED, REJECTED]
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    ReportPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Report' }
+        next_token: { type: string, nullable: true }
+    AppealCreate:
+      type: object
+      required: [resource_id, account_id, message]
+      properties:
+        resource_id: { type: string, format: uuid }
+        account_id: { type: string }
+        message: { type: string, minLength: 1, maxLength: 1000 }
+        evidence_keys:
+          type: array
+          maxItems: 5
+          items: { type: string }
+    Appeal:
+      type: object
+      required: [appeal_id, account_id, status, created_at]
+      properties:
+        appeal_id: { type: string, format: uuid }
+        account_id: { type: string }
+        status:
+          type: string
+          enum: [PENDING, ACCEPTED, REJECTED]
+        message: { type: string }
+        decision_reason: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: string, format: date-time, nullable: true }
+    AppealDetail:
+      allOf:
+        - $ref: '#/components/schemas/Appeal'
+        - type: object
+          properties:
+            evidence_urls:
+              type: array
+              items: { type: string, format: uri }
+            related_reports:
+              type: array
+              items: { $ref: '#/components/schemas/Report' }
+    AppealDecision:
+      type: object
+      required: [status, reason]
+      properties:
+        status:
+          type: string
+          enum: [ACCEPTED, REJECTED]
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    AppealPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Appeal' }
+        next_token: { type: string, nullable: true }
+    ApiKey:
+      type: object
+      required: [key_id, partner_name, status, usage_plan, created_at]
+      properties:
+        key_id: { type: string }
+        partner_name: { type: string }
+        status:
+          type: string
+          enum: [ENABLED, REVOKED]
+        usage_plan:
+          type: string
+          enum: [basic, standard, premium]
+        created_at: { type: string, format: date-time }
+    ApiKeyCreate:
+      type: object
+      required: [partner_name, usage_plan]
+      properties:
+        partner_name: { type: string, minLength: 1, maxLength: 64 }
+        usage_plan:
+          type: string
+          enum: [basic, standard, premium]
+    ApiKeyCreated:
+      allOf:
+        - $ref: '#/components/schemas/ApiKey'
+        - type: object
+          required: [api_key]
+          properties:
+            api_key:
+              type: string
+              description: Giá trị key, chỉ hiện một lần.
+    StatDay:
+      type: object
+      required: [date, total, green, yellow, red, partial, throttled]
+      properties:
+        date: { type: string, format: date }
+        total: { type: integer }
+        green: { type: integer }
+        yellow: { type: integer }
+        red: { type: integer }
+        partial: { type: integer }
+        throttled: { type: integer }
+    Stats:
+      type: object
+      required: [range, totals, daily]
+      properties:
+        range: { type: string, enum: [1d, 7d, 30d] }
+        totals: { $ref: '#/components/schemas/StatDay' }
+        daily:
+          type: array
+          items: { $ref: '#/components/schemas/StatDay' }
