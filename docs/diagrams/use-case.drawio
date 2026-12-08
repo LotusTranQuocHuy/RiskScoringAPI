@@ -1,0 +1,88 @@
+<mxfile host="Electron">
+  <diagram name="Use case tong quat" id="uc1">
+    <mxGraphModel dx="1493" dy="907" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sys" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;verticalAlign=top;fontStyle=1;fontSize=14;" value="&lt;div&gt;&lt;br&gt;&lt;/div&gt;Risk Scoring API" vertex="1">
+          <mxGeometry height="780" width="840" x="145" y="24" as="geometry" />
+        </mxCell>
+        <mxCell id="UC02" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Transfer money" vertex="1">
+          <mxGeometry height="70" width="190" x="185" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="UC03" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Report scams" vertex="1">
+          <mxGeometry height="70" width="190" x="210" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="UC01" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Check risks" vertex="1">
+          <mxGeometry height="70" width="190" x="470" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="UC06" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Login" vertex="1">
+          <mxGeometry height="70" width="190" x="460" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="UC05" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Send complaints" vertex="1">
+          <mxGeometry height="70" width="190" x="185" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="UC09" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Handling complaints" vertex="1">
+          <mxGeometry height="70" width="190" x="730" y="490" as="geometry" />
+        </mxCell>
+        <mxCell id="UC04" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Approve reports" vertex="1">
+          <mxGeometry height="70" width="190" x="570" y="220" as="geometry" />
+        </mxCell>
+        <mxCell id="UC07" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Manage partner API keys" vertex="1">
+          <mxGeometry height="70" width="190" x="560" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="UC08" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="View statistics" vertex="1">
+          <mxGeometry height="70" width="190" x="730" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="A_USER" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" value="Depositor" vertex="1">
+          <mxGeometry height="60" width="30" x="40" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="A_OWNER" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" value="Recipient" vertex="1">
+          <mxGeometry height="60" width="30" x="50" y="490" as="geometry" />
+        </mxCell>
+        <mxCell id="A_PART" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" value="partner ( banks,...)" vertex="1">
+          <mxGeometry height="60" width="30" x="1040" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="A_ADMIN" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" value="Admin" vertex="1">
+          <mxGeometry height="60" width="30" x="1060" y="225" as="geometry" />
+        </mxCell>
+        <mxCell id="e0" edge="1" parent="1" source="A_USER" style="endArrow=none;html=1;rounded=0;" target="UC06">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="A_USER" style="endArrow=none;html=1;rounded=0;" target="UC02">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="A_USER" style="endArrow=none;html=1;rounded=0;" target="UC03">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="A_OWNER" style="endArrow=none;html=1;rounded=0;" target="UC06">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="A_OWNER" style="endArrow=none;html=1;rounded=0;" target="UC05">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="A_PART" style="endArrow=none;html=1;rounded=0;" target="UC01">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="A_ADMIN" style="endArrow=none;html=1;rounded=0;" target="UC06">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="A_ADMIN" style="endArrow=none;html=1;rounded=0;" target="UC09">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="A_ADMIN" style="endArrow=none;html=1;rounded=0;" target="UC04">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="A_ADMIN" style="endArrow=none;html=1;rounded=0;" target="UC07">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="A_ADMIN" style="endArrow=none;html=1;rounded=0;" target="UC08">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="i0" edge="1" parent="1" source="UC02" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;labelBackgroundColor=default;" target="UC01" value="&amp;lt;include&amp;gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
