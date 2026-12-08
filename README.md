@@ -6,7 +6,9 @@ Hệ thống chấm điểm rủi ro lừa đảo của tài khoản nhận **tr
 
 ## Kiến trúc
 
-_Chèn Hình 1 (sơ đồ kiến trúc AWS) vào đây khi vẽ xong, ví dụ `docs/diagrams/architecture.png`._
+![Hình 1. Kiến trúc tổng quan của hệ thống](docs/diagrams/architecture.drawio.png)
+
+_Hình 1. Kiến trúc tổng quan. File `.drawio.png` mở được bằng draw.io để sửa._
 
 Thành phần chính: API Gateway (Cognito authorizer, API key + Usage Plan), Lambda, DynamoDB, SQS + DLQ, S3 (presigned URL), KMS/SSM, CloudWatch. Hạ tầng khai báo bằng AWS SAM, deploy tự động bằng GitHub Actions (OIDC).
 
@@ -14,17 +16,17 @@ Thành phần chính: API Gateway (Cognito authorizer, API key + Usage Plan), La
 
 ```
 .
-├─ template.yaml        # khai báo hạ tầng SAM (thêm ở tuần 1–2)
+├─ template.yaml        # khai báo hạ tầng SAM (thêm ở tuần 2)
 ├─ docs/
 │  ├─ openapi.yaml      # API contract, bản chính; sửa file này trước khi sửa code
-│  ├─ diagrams/         # file .drawio và ảnh .png
+│  ├─ diagrams/         # sơ đồ (file .drawio.png sửa lại được bằng draw.io)
 │  └─ setup/            # hướng dẫn thiết lập GitHub
 ├─ src/                 # mã Lambda, mỗi hàm một thư mục
 ├─ frontend/            # app ngân hàng mô phỏng và trang admin
 ├─ seed/                # dữ liệu mẫu (toàn bộ là dữ liệu giả)
 ├─ tests/
 ├─ scripts/
-└─ .github/             # mẫu PR, mẫu issue, workflow (đang là _github/ trong bộ khung, xem docs/setup)
+└─ .github/             # mẫu PR, mẫu issue, workflow
 ```
 
 ## Cách chạy và deploy
@@ -46,6 +48,7 @@ _Cập nhật khi pipeline "hello world" chạy được (tuần 1–2): cài AW
 
 ## Tài liệu
 
+- Sơ đồ: kiến trúc, use case, sequence UC01/UC02/UC04, quan hệ bảng DynamoDB trong [`docs/diagrams/`](docs/diagrams/).
 - API contract: [`docs/openapi.yaml`](docs/openapi.yaml) (mở bằng Swagger Editor hoặc nhập vào Postman).
 - Báo cáo thiết kế: lưu ngoài repo cho đến khi hoàn thiện.
 
