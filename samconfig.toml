@@ -1,0 +1,32 @@
+# SAM deploy settings per environment. No secrets here, safe to commit.
+# Usage: sam deploy --config-env dev   (or prod)
+# Keep this file ASCII only: SAM CLI on Windows reads it with the system code page (cp1252).
+version = 0.1
+
+[default.build.parameters]
+cached = true
+
+[default.validate.parameters]
+lint = true
+
+[dev.deploy.parameters]
+stack_name = "risk-scoring-dev"
+region = "ap-southeast-1"
+resolve_s3 = true
+s3_prefix = "risk-scoring-dev"
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+fail_on_empty_changeset = false
+parameter_overrides = "Env=dev HmacKeyParameterName=/risk-scoring/dev/hmac-key LogRetentionDays=14"
+tags = "Project=risk-scoring Environment=dev"
+
+[prod.deploy.parameters]
+stack_name = "risk-scoring-prod"
+region = "ap-southeast-1"
+resolve_s3 = true
+s3_prefix = "risk-scoring-prod"
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+fail_on_empty_changeset = false
+parameter_overrides = "Env=prod HmacKeyParameterName=/risk-scoring/prod/hmac-key LogRetentionDays=30"
+tags = "Project=risk-scoring Environment=prod"

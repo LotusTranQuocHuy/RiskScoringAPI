@@ -1,0 +1,359 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Risk Scoring API - hạ tầng tuần 2 (hello world, 8 bảng DynamoDB, SQS + DLQ, 2 bucket S3)
+
+# Một template, hai môi trường: deploy với Env=dev hoặc Env=prod thành 2 stack riêng
+# (risk-scoring-dev, risk-scoring-prod). Cấu hình từng môi trường nằm trong samconfig.toml.
+
+Parameters:
+  Env:
+    Type: String
+    AllowedValues: [dev, prod]
+    Description: Tên môi trường, dùng trong tên mọi tài nguyên
+  HmacKeyParameterName:
+    Type: String
+    AllowedPattern: ^/risk-scoring/(dev|prod)/[a-z0-9-]+$
+    Description: Tên tham số SSM (SecureString) chứa khóa HMAC. Nhóm trưởng tạo tay; template chỉ nhận tên.
+  LogRetentionDays:
+    Type: Number
+    Default: 14
+    AllowedValues: [7, 14, 30, 60, 90]
+    Description: Số ngày giữ log của Lambda
+
+Conditions:
+  IsProd: !Equals [!Ref Env, prod]
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Architectures: [arm64]
+    MemorySize: 256
+    Timeout: 10
+    Environment:
+      Variables:
+        APP_ENV: !Ref Env
+        HMAC_KEY_PARAMETER: !Ref HmacKeyParameterName
+
+Resources:
+  # ---------------- API Gateway (REST API: cần cho API key và Usage Plan về sau) ----------------
+  Api:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub risk-scoring-${Env}-api
+      StageName: !Ref Env
+      OpenApiVersion: '3.0.1'
+      EndpointConfiguration:
+        Type: REGIONAL
+      MethodSettings:
+        - ResourcePath: /*
+          HttpMethod: '*'
+          ThrottlingBurstLimit: 20
+          ThrottlingRateLimit: 10
+
+  # ---------------- Lambda hello world (tạm thời, tuần 2) ----------------
+  HelloLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/risk-scoring-${Env}-hello
+      RetentionInDays: !Ref LogRetentionDays
+
+  HelloFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub risk-scoring-${Env}-hello
+      Description: GET /hello - kiểm tra pipeline deploy
+      CodeUri: src/hello/
+      Handler: index.handler
+      LoggingConfig:
+        LogGroup: !Ref HelloLogGroup
+      Events:
+        GetHello:
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /hello
+            Method: GET
+
+  # ---------------- DynamoDB: 8 bảng On-Demand (mục 3.4 báo cáo) ----------------
+  AccountsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub risk-scoring-${Env}-Accounts
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [IsProd, true, false]
+      AttributeDefinitions:
+        - { AttributeName: account_id, AttributeType: S }
+        - { AttributeName: owner_user_id, AttributeType: S }
+        - { AttributeName: account_number, AttributeType: S }
+      KeySchema:
+        - { AttributeName: account_id, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: ByOwner
+          KeySchema:
+            - { AttributeName: owner_user_id, KeyType: HASH }
+          Projection: { ProjectionType: ALL }
+        - IndexName: ByNumber
+          KeySchema:
+            - { AttributeName: account_number, KeyType: HASH }
+          Projection: { ProjectionType: ALL }
+
+  TransfersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub risk-scoring-${Env}-Transfers
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [IsProd, true, false]
+      AttributeDefinitions:
+        - { AttributeName: transfer_id, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+        - { AttributeName: sender_account_id, AttributeType: S }
+        - { AttributeName: created_at, AttributeType: S }
+      KeySchema:
+        - { AttributeName: transfer_id, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: BySender        # chỉ mục thưa: chỉ dòng META có sender_account_id
+          KeySchema:
+            - { AttributeName: sender_account_id, KeyType: HASH }
+            - { AttributeName: created_at, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  IdempotencyTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub risk-scoring-${Env}-Idempotency
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  RiskProfilesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub risk-scoring-${Env}-RiskProfiles
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [IsProd, true, false]
+      AttributeDefinitions:
+        - { AttributeName: account_hash, AttributeType: S }
+      KeySchema:
+        - { AttributeName: account_hash, KeyType: HASH }
+
+  ReportsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub risk-scoring-${Env}-Reports
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [IsProd, true, false]
+      AttributeDefinitions:
+        - { AttributeName: account_hash, AttributeType: S }
+        - { AttributeName: reporter_id, AttributeType: S }
+        - { AttributeName: queue_pk, AttributeType: S }
+        - { AttributeName: created_at, AttributeType: S }
+        - { AttributeName: report_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: account_hash, KeyType: HASH }
+        - { AttributeName: reporter_id, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: Queue           # chỉ mục thưa: chỉ báo cáo PENDING có queue_pk
+          KeySchema:
+            - { AttributeName: queue_pk, KeyType: HASH }
+            - { AttributeName: created_at, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: ByReporter
+          KeySchema:
+            - { AttributeName: reporter_id, KeyType: HASH }
+            - { AttributeName: created_at, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: ById
+          KeySchema:
+            - { AttributeName: report_id, KeyType: HASH }
+          Projection: { ProjectionType: ALL }
+
+  AppealsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub risk-scoring-${Env}-Appeals
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [IsProd, true, false]
+      AttributeDefinitions:
+        - { AttributeName: account_hash, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }       # created_at#appeal_id
+        - { AttributeName: queue_pk, AttributeType: S }
+        - { AttributeName: created_at, AttributeType: S }
+        - { AttributeName: appeal_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: account_hash, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: Queue           # chỉ mục thưa: chỉ khiếu nại PENDING có queue_pk
+          KeySchema:
+            - { AttributeName: queue_pk, KeyType: HASH }
+            - { AttributeName: created_at, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: ById
+          KeySchema:
+            - { AttributeName: appeal_id, KeyType: HASH }
+          Projection: { ProjectionType: ALL }
+
+  AuditLogsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub risk-scoring-${Env}-AuditLogs
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [IsProd, true, false]
+      AttributeDefinitions:
+        - { AttributeName: target, AttributeType: S }
+        - { AttributeName: ts, AttributeType: S }
+      KeySchema:
+        - { AttributeName: target, KeyType: HASH }
+        - { AttributeName: ts, KeyType: RANGE }
+
+  UsageCountersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub risk-scoring-${Env}-UsageCounters
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  # ---------------- SQS: hàng đợi tính lại điểm + DLQ ----------------
+  ScoreDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub risk-scoring-${Env}-score-dlq
+      MessageRetentionPeriod: 1209600   # 14 ngày, đủ thời gian điều tra
+      SqsManagedSseEnabled: true
+
+  ScoreQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub risk-scoring-${Env}-score-queue
+      VisibilityTimeout: 60             # >= 6 lần timeout của worker (10 giây)
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ScoreDeadLetterQueue.Arn
+        maxReceiveCount: 5              # lỗi 5 lần thì chuyển sang DLQ
+
+  # ---------------- S3: web tĩnh và ảnh bằng chứng ----------------
+  WebBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub risk-scoring-${Env}-web-${AWS::AccountId}-${AWS::Region}
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256      # CloudFront (OAC, tuần sau) đọc được không cần chỉnh khóa KMS
+
+  WebBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt WebBucket.Arn
+              - !Sub '${WebBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  EvidenceBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub risk-scoring-${Env}-evidence-${AWS::AccountId}-${AWS::Region}
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: aws:kms     # khóa aws/s3 do AWS quản lý (SSE-KMS theo yêu cầu bảo mật)
+            BucketKeyEnabled: true      # giảm số lần gọi KMS, giảm chi phí
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortIncompleteUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      # CORS cho presigned POST từ trình duyệt: thêm khi làm UC03 (cần domain frontend)
+
+  EvidenceBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref EvidenceBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt EvidenceBucket.Arn
+              - !Sub '${EvidenceBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+Outputs:
+  ApiBaseUrl:
+    Description: Địa chỉ gốc của API
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com/${Env}
+  HelloUrl:
+    Description: Gọi thử bằng trình duyệt hoặc curl
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com/${Env}/hello
+  WebBucketName:
+    Value: !Ref WebBucket
+  EvidenceBucketName:
+    Value: !Ref EvidenceBucket
+  ScoreQueueUrl:
+    Value: !Ref ScoreQueue
+  ScoreDeadLetterQueueUrl:
+    Value: !Ref ScoreDeadLetterQueue
+  HmacKeyParameterName:
+    Value: !Ref HmacKeyParameterName
