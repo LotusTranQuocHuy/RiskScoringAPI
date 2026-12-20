@@ -6,6 +6,8 @@
 credentials
 .aws/
 samconfig.local.toml
+*accessKeys*.csv
+*credentials*.csv
 
 # ---- AWS SAM ----
 .aws-sam/
@@ -48,3 +50,7 @@ htmlcov/
 .coverage.*
 .tox/
 .ipynb_checkpoints
+
+# ---- Cấu hình cục bộ của Claude Code ----
+# Cấu hình riêng từng máy; cấu hình dùng chung thì để ở .claude/settings.json
+.claude/settings.local.json
