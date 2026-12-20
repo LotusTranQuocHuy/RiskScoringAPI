@@ -6,6 +6,8 @@
 credentials
 .aws/
 samconfig.local.toml
+*accessKeys*.csv
+*credentials*.csv
 
 # ---- AWS SAM ----
 .aws-sam/
