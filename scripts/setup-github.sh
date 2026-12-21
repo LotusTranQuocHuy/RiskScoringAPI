@@ -23,9 +23,9 @@ gh label create frontend --repo "$REPO" --color 0e8a16 --description "App ngân 
 gh label create docs     --repo "$REPO" --color fbca04 --description "Tài liệu, sơ đồ" --force
 gh label create bug      --repo "$REPO" --color d73a4a --description "Lỗi" --force
 
-echo "Tạo Issue nhắc chuyển repo sang Public (Milestone Tuần 12)..."
+echo "Tạo Issue rà soát an toàn repo Public (Milestone Tuần 12)..."
 gh issue create --repo "$REPO" \
-  --title "Chuyển repo sang Public trước hạn nộp" \
+  --title "Rà soát an toàn repo Public trước hạn nộp" \
   --body-file "$ROOT/docs/setup/issue-chuyen-public.md" \
   --milestone "Tuần 12" \
   --label docs

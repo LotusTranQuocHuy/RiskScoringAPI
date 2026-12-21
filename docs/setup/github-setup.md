@@ -4,7 +4,7 @@ Làm một lần, theo thứ tự.
 
 ## 1. Tạo repo trống
 
-GitHub → New repository: tên `RiskScoringAPI`, **Private**, **không** tick Add README, .gitignore hay license (bộ khung đã có sẵn các file này).
+GitHub → New repository: tên `RiskScoringAPI`, **Public** (nhóm đã chọn Public từ tuần 2; xem `docs/setup/github-oidc.md` về việc bảo vệ repo Public), **không** tick Add README, .gitignore hay license (bộ khung đã có sẵn các file này).
 
 ## 2. Đẩy bộ khung lên
 
@@ -25,15 +25,16 @@ Settings → Collaborators → Add people, quyền **Write** cho 4 bạn.
 
 ## 4. Bảo vệ nhánh `main`
 
-Settings → Branches → Add branch protection rule, tên nhánh `main`:
+Settings → Rules → Rulesets → New branch ruleset, tên `protect-main`, Enforcement **Active**, target nhánh mặc định (`main`), danh sách Bypass để trống:
 
-- Require a pull request before merging, 1 approval
-- Do not allow force pushes
+- Restrict deletions
+- Block force pushes
+- Require a pull request before merging: 1 approval, bật Dismiss stale pull request approvals
 - Sau khi có pipeline: Require status checks to pass
 
-**Lưu ý:** với repo Private, tính năng này chỉ có ở gói trả phí (Pro, Team). Nếu tài khoản của bạn là Free, thì: (a) đăng ký **GitHub Student Developer Pack** (miễn phí cho sinh viên, có GitHub Pro), hoặc (b) tạm thời cả nhóm tự giữ quy ước "không đẩy thẳng lên `main`", hoặc (c) để repo Public ngay từ đầu (Public có tính năng này miễn phí).
+Repo Public dùng Rulesets miễn phí.
 
-## 5. Nhãn, Milestone và việc nhắc chuyển Public
+## 5. Nhãn, Milestone và việc rà soát repo Public
 
 Cách nhanh, bằng GitHub CLI (`gh auth login` một lần):
 
@@ -41,10 +42,10 @@ Cách nhanh, bằng GitHub CLI (`gh auth login` một lần):
 bash scripts/setup-github.sh <tên-bạn>/RiskScoringAPI
 ```
 
-Script tạo 12 Milestone (Tuần 1 đến Tuần 12), vài nhãn (`backend`, `frontend`, `docs`, `bug`) và một Issue "Chuyển repo sang Public" gắn vào Milestone **Tuần 12**, nội dung lấy từ `docs/setup/issue-chuyen-public.md`.
+Script tạo 12 Milestone (Tuần 1 đến Tuần 12), vài nhãn (`backend`, `frontend`, `docs`, `bug`) và một Issue "Rà soát an toàn repo Public trước hạn nộp" gắn vào Milestone **Tuần 12**, nội dung lấy từ `docs/setup/issue-chuyen-public.md`.
 
 Nếu không dùng `gh`: tạo tay các Milestone ở tab Issues → Milestones, rồi tạo Issue với nội dung trong file trên và chọn Milestone Tuần 12.
 
 ## 6. Bật quét bí mật
 
-Settings → Code security: bật Dependabot alerts. **Secret scanning** và **Push protection** là miễn phí cho repo Public; với repo Private có thể cần gói trả phí, nên trước khi chuyển Public hãy tự quét như mục đầu của Issue ở bước 5.
+Settings → Code security: bật Dependabot alerts, **Secret scanning** và **Push protection** (miễn phí cho repo Public). Vì repo đã Public, nên làm ngay mục quét lịch sử commit trong Issue ở bước 5, không đợi tuần 12.
