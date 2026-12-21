@@ -28,7 +28,11 @@
     {
       "Sid": "CfnSamManagedStackRead",
       "Effect": "Allow",
-      "Action": "cloudformation:DescribeStacks",
+      "Action": [
+        "cloudformation:DescribeStacks",
+        "cloudformation:GetTemplate",
+        "cloudformation:DescribeStackResource"
+      ],
       "Resource": "arn:aws:cloudformation:ap-southeast-1:ACCOUNT_ID:stack/aws-sam-cli-managed-default/*"
     },
     {
