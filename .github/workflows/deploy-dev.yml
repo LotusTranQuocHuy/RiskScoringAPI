@@ -1,0 +1,105 @@
+name: Deploy dev
+
+# Chạy khi có commit mới vào main (tức là sau khi merge PR). Có thể chạy tay, nhưng chỉ từ nhánh main.
+# Không dùng pull_request hay pull_request_target: mã từ PR (kể cả từ fork) không bao giờ chạm tới AWS.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      print_oidc_claims:
+        description: In các claim của token OIDC (chỉ để gỡ lỗi trust policy)
+        type: boolean
+        default: false
+
+# Quyền tối thiểu của GITHUB_TOKEN: đọc mã nguồn, và xin token OIDC để đăng nhập AWS.
+permissions:
+  contents: read
+  id-token: write
+
+# Chỉ một lần deploy chạy tại một thời điểm. Lần sau xếp hàng chờ, không hủy lần đang chạy
+# (hủy giữa chừng có thể để stack CloudFormation ở trạng thái dở dang).
+concurrency:
+  group: deploy-risk-scoring-dev
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-1
+  STACK_NAME: risk-scoring-dev
+  SAM_CLI_TELEMETRY: '0'
+
+jobs:
+  deploy:
+    name: sam build and deploy (dev)
+    # workflow_dispatch từ nhánh khác sẽ bị trust policy từ chối; dừng sớm cho lỗi dễ hiểu.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # Ghim cùng phiên bản SAM CLI với máy nhóm trưởng; nâng cấp thì nâng cả hai.
+      - name: Setup SAM CLI
+        uses: aws-actions/setup-sam@341eee193f458fa5aae5d52c94b0c5cf3a1c5a52 # v3
+        with:
+          use-installer: true
+          version: 1.175.0
+
+      # Chỉ chạy khi bấm chạy tay và tick print_oidc_claims. Chỉ in các claim, không in token.
+      - name: Print OIDC claims (debug)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.print_oidc_claims }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.request
+          req = urllib.request.Request(
+              os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=sts.amazonaws.com",
+              headers={"Authorization": "bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]},
+          )
+          token = json.load(urllib.request.urlopen(req))["value"]
+          payload = token.split(".")[1]
+          claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+          keep = ("iss", "aud", "sub", "ref", "repository", "repository_id",
+                  "repository_owner_id", "job_workflow_ref")
+          print(json.dumps({k: claims.get(k) for k in keep}, indent=2))
+          PY
+
+      # ARN vai trò lấy từ GitHub Variables (Settings > Secrets and variables > Actions > Variables).
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN_DEV }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-deploy-dev-${{ github.run_id }}
+          mask-aws-account-id: true
+
+      - name: Validate template
+        run: sam validate --lint
+
+      - name: Build
+        run: sam build
+
+      - name: Deploy
+        run: sam deploy --config-env dev --no-confirm-changeset --no-fail-on-empty-changeset
+
+      # Log của repo public ai cũng đọc được: che URL API trước khi gọi, không in nội dung trả về.
+      - name: Smoke test GET /hello
+        run: |
+          URL=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+            --query "Stacks[0].Outputs[?OutputKey=='HelloUrl'].OutputValue" --output text)
+          if [ -z "$URL" ] || [ "$URL" = "None" ]; then
+            echo "Không tìm thấy output HelloUrl của stack $STACK_NAME" >&2
+            exit 1
+          fi
+          echo "::add-mask::$URL"
+          curl --fail --silent --show-error --max-time 20 \
+            --retry 3 --retry-delay 5 --retry-all-errors "$URL" -o response.json
+          grep -q '"env":"dev"' response.json
+          echo "GET /hello trả 200, env=dev"
