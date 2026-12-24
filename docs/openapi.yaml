@@ -55,6 +55,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Me'
+              example:
+                user_id: demo-user-01
+                email: demo-user-01@example.com
+                role: USER
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /v1/risk-check:
@@ -124,6 +128,33 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Account'
+              examples:
+                nguoi_gui:
+                  summary: demo-user-01, tài khoản không có báo cáo
+                  value:
+                    accounts:
+                      - account_id: ACC-0001
+                        account_number: '9999000001'
+                        bank_code: VCB
+                        holder_name_masked: DEMO V*** A
+                        balance: 50000000
+                        currency: VND
+                chu_tai_khoan_bi_bao_cao:
+                  summary: demo-user-02, chủ tài khoản thấy risk_summary (UC05)
+                  value:
+                    accounts:
+                      - account_id: ACC-0042
+                        account_number: '9999000042'
+                        bank_code: TCB
+                        holder_name_masked: DEMO T*** D
+                        balance: 5000000
+                        currency: VND
+                        risk_summary:
+                          verified_report_count: 1
+                          reasons:
+                            - code: VERIFIED_REPORTS_LOW
+                              message: Tài khoản này có báo cáo lừa đảo đã được xác minh.
+                          has_pending_appeal: true
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /v1/transfers:
@@ -152,26 +183,67 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TransferRequest'
-            example:
-              sender_account_id: ACC-0001
-              receiver_account_number: '0123456789'
-              bank_code: VCB
-              amount: 2000000
-              note: chuyen tien dat coc
-              accept_unchecked: false
+            examples:
+              muc_xanh:
+                summary: Người nhận cũ, số tiền nhỏ (seed, kịch bản 1)
+                value:
+                  sender_account_id: ACC-0001
+                  receiver_account_number: '9999000002'
+                  bank_code: VCB
+                  amount: 300000
+                  note: tien an trua
+                  accept_unchecked: false
+              muc_do:
+                summary: Tài khoản có 3 báo cáo đã xác minh, chuyển lần đầu (seed, kịch bản 7)
+                value:
+                  sender_account_id: ACC-0001
+                  receiver_account_number: '9999000101'
+                  bank_code: MB
+                  amount: 500000
+                  note: tien hang
+                  accept_unchecked: false
       responses:
         '200':
           description: Chuyển tiền thành công (COMPLETED), hoặc kết quả lần đầu khi gọi trùng key
+
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Transfer'
+              example:
+                transfer_id: 5eed0000-0000-4000-8000-300000000001
+                status: COMPLETED
+                sender_account_id: ACC-0001
+                receiver_account_number: '9999000002'
+                amount: 300000
+                note: tien an trua
+                risk_level: GREEN
+                risk_score: 0
+                reasons: []
+                balance_after: 49700000
+                created_at: '2026-12-24T03:00:00Z'
         '202':
           description: Lệnh mức Đỏ đang giữ (ON_HOLD), cần xác nhận lại trước hold_expires_at
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Transfer'
+              example:
+                transfer_id: 5eed0000-0000-4000-8000-300000000002
+                status: ON_HOLD
+                sender_account_id: ACC-0001
+                receiver_account_number: '9999000101'
+                amount: 500000
+                note: tien hang
+                risk_level: RED
+                risk_score: 60
+                reasons:
+                  - code: VERIFIED_REPORTS_HIGH
+                    message: Tài khoản này đã bị nhiều người báo cáo lừa đảo.
+                  - code: FIRST_TIME_RECIPIENT
+                    message: Bạn chưa từng chuyển tiền cho tài khoản này.
+                hold_expires_at: '2026-12-24T03:35:00Z'
+                created_at: '2026-12-24T03:05:00Z'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -199,6 +271,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Transfer'
+              examples:
+                dang_giu:
+                  summary: Lệnh mức Đỏ đang chờ xác nhận
+                  value:
+                    transfer_id: 5eed0000-0000-4000-8000-300000000002
+                    status: ON_HOLD
+                    sender_account_id: ACC-0001
+                    receiver_account_number: '9999000101'
+                    amount: 500000
+                    note: tien hang
+                    risk_level: RED
+                    risk_score: 60
+                    reasons:
+                      - code: VERIFIED_REPORTS_HIGH
+                        message: Tài khoản này đã bị nhiều người báo cáo lừa đảo.
+                      - code: FIRST_TIME_RECIPIENT
+                        message: Bạn chưa từng chuyển tiền cho tài khoản này.
+                    hold_expires_at: '2026-12-24T03:35:00Z'
+                    created_at: '2026-12-24T03:05:00Z'
+                da_huy:
+                  summary: Quá 30 phút không xác nhận, lần đọc này ghi CANCELLED
+                  value:
+                    transfer_id: 5eed0000-0000-4000-8000-300000000002
+                    status: CANCELLED
+                    sender_account_id: ACC-0001
+                    receiver_account_number: '9999000101'
+                    amount: 500000
+                    note: tien hang
+                    risk_level: RED
+                    risk_score: 60
+                    reasons:
+                      - code: VERIFIED_REPORTS_HIGH
+                        message: Tài khoản này đã bị nhiều người báo cáo lừa đảo.
+                      - code: FIRST_TIME_RECIPIENT
+                        message: Bạn chưa từng chuyển tiền cho tài khoản này.
+                    hold_expires_at: '2026-12-24T03:35:00Z'
+                    created_at: '2026-12-24T03:05:00Z'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -217,6 +326,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Transfer'
+              example:
+                transfer_id: 5eed0000-0000-4000-8000-300000000002
+                status: COMPLETED
+                sender_account_id: ACC-0001
+                receiver_account_number: '9999000101'
+                amount: 500000
+                note: tien hang
+                risk_level: RED
+                risk_score: 60
+                reasons:
+                  - code: VERIFIED_REPORTS_HIGH
+                    message: Tài khoản này đã bị nhiều người báo cáo lừa đảo.
+                  - code: FIRST_TIME_RECIPIENT
+                    message: Bạn chưa từng chuyển tiền cho tài khoản này.
+                balance_after: 49200000
+                created_at: '2026-12-24T03:05:00Z'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -273,13 +398,13 @@ paths:
             schema:
               $ref: '#/components/schemas/ReportCreate'
             example:
-              resource_id: 0b7f3c1e-8d2a-4c55-9a10-5e6f7a8b9c0d
-              account_number: '0123456789'
-              bank_code: VCB
+              resource_id: 5eed0000-0000-4000-8000-000000000401
+              account_number: '9999000102'
+              bank_code: ACB
               channel: Zalo
-              description: Mua hang ma, chuyen xong bi chan
+              description: 'Du lieu gia: bao nhan thuong, phai dong phi truoc'
               evidence_keys:
-                - rep/0b7f3c1e-8d2a-4c55-9a10-5e6f7a8b9c0d/1.png
+                - rep/5eed0000-0000-4000-8000-000000000401/1.png
       responses:
         '201':
           description: Báo cáo đã được lưu (PENDING)
@@ -287,6 +412,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Report'
+              example:
+                report_id: 5eed0000-0000-4000-8000-000000000401
+                status: PENDING
+                bank_code: ACB
+                channel: Zalo
+                account_number_masked: '******0102'
+                created_at: '2026-12-24T03:10:00Z'
+                reviewed_at: null
+                review_reason: null
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -312,6 +446,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReportPage'
+              example:
+                items:
+                  - report_id: 5eed0000-0000-4000-8000-000000000102
+                    status: PENDING
+                    bank_code: TCB
+                    channel: Facebook
+                    account_number_masked: '******0042'
+                    created_at: '2026-12-20T08:00:00Z'
+                    reviewed_at: null
+                    review_reason: null
+                  - report_id: 5eed0000-0000-4000-8000-000000000203
+                    status: APPROVED
+                    bank_code: MB
+                    channel: Zalo
+                    account_number_masked: '******0101'
+                    created_at: '2026-12-04T02:00:00Z'
+                    reviewed_at: '2026-12-05T02:00:00Z'
+                    review_reason: 'Du lieu gia: khop mo ta'
+                next_token: null
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /v1/admin/reports:
@@ -676,11 +829,21 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+          example:
+            code: VALIDATION_ERROR
+            message: Số tiền phải là số nguyên lớn hơn 0.
+            request_id: req-5eed-0400
+            details:
+              field: amount
     Unauthorized:
       description: Thiếu, sai hoặc hết hạn token / API key (UNAUTHENTICATED)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+          example:
+            code: UNAUTHENTICATED
+            message: Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.
+            request_id: req-5eed-0401
     Forbidden:
       description: 'Không đủ quyền: sai vai trò, không phải chủ tài khoản hoặc key bị thu hồi (FORBIDDEN)'
       content:
@@ -696,14 +859,35 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            ALREADY_REPORTED:
+              value:
+                code: ALREADY_REPORTED
+                message: Bạn đã báo cáo tài khoản này rồi.
+                request_id: req-5eed-0409
+            INVALID_STATE:
+              value:
+                code: INVALID_STATE
+                message: Yêu cầu này đã được xử lý trước đó.
+                request_id: req-5eed-0410
+            HOLD_EXPIRED:
+              value:
+                code: HOLD_EXPIRED
+                message: Lệnh đã quá 30 phút và bị hủy, vui lòng tạo lệnh mới.
+                request_id: req-5eed-0411
     TooManyRequests:
       description: Vượt giới hạn kiểm tra trong ngày (QĐ06) hoặc Usage Plan (RATE_LIMITED)
       headers:
         Retry-After:
           schema: { type: integer }
+          example: 3600
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+          example:
+            code: RATE_LIMITED
+            message: Bạn đã dùng hết lượt kiểm tra hôm nay, vui lòng thử lại sau.
+            request_id: req-5eed-0429
     Unavailable:
       description: Chưa kiểm tra được (CHECK_UNAVAILABLE); app hiển thị "Chưa kiểm tra được"
       content:
