@@ -75,12 +75,12 @@ paths:
             schema:
               $ref: '#/components/schemas/RiskCheckRequest'
             example:
-              receiver_account_number: '0123456789'
-              bank_code: VCB
-              amount: 2000000
-              note: chuyen tien dat coc
+              receiver_account_number: '9999000101'
+              bank_code: MB
+              amount: 500000
+              note: tien hang
               sender_context:
-                avg_tx_amount_30d: 400000
+                avg_tx_amount_30d: 500000
                 is_first_time_recipient: true
       responses:
         '200':
@@ -91,14 +91,14 @@ paths:
                 $ref: '#/components/schemas/RiskCheckResult'
               example:
                 level: RED
-                score: 85
+                score: 60
                 partial: false
                 reasons:
                   - code: VERIFIED_REPORTS_HIGH
                     message: Tài khoản này đã bị nhiều người báo cáo lừa đảo.
                   - code: FIRST_TIME_RECIPIENT
                     message: Bạn chưa từng chuyển tiền cho tài khoản này.
-                receiver_name_masked: NGUYEN V* A
+                receiver_name_masked: DEMO V*** E
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
