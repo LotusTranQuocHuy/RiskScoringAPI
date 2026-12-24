@@ -804,6 +804,7 @@ components:
       properties:
         account_id: { type: string, example: ACC-0001 }
         account_number: { type: string }
+        bank_code: { type: string, maxLength: 16, example: MB }
         holder_name_masked: { type: string }
         balance: { type: integer, description: 'Số dư, số nguyên theo đồng.' }
         currency: { type: string, example: VND }
