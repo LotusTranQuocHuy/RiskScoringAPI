@@ -1,0 +1,8 @@
+{
+  "note": "Lich su de app tinh avg_tx_amount_30d = 500000 va biet ACC-0002 khong phai nguoi nhan lan dau. days_ago tinh tu luc nap.",
+  "transfers": [
+    { "transfer_id": "5eed0000-0000-4000-8000-100000000001", "sender_account_id": "ACC-0001", "receiver_account_id": "ACC-0002", "amount": 500000, "note": "tien an trua", "status": "COMPLETED", "risk_level": "GREEN", "risk_score": 0, "days_ago": 20 },
+    { "transfer_id": "5eed0000-0000-4000-8000-100000000002", "sender_account_id": "ACC-0001", "receiver_account_id": "ACC-0002", "amount": 500000, "note": "tien dien", "status": "COMPLETED", "risk_level": "GREEN", "risk_score": 0, "days_ago": 12 },
+    { "transfer_id": "5eed0000-0000-4000-8000-100000000003", "sender_account_id": "ACC-0001", "receiver_account_id": "ACC-0002", "amount": 500000, "note": "tien sach", "status": "COMPLETED", "risk_level": "GREEN", "risk_score": 0, "days_ago": 5 }
+  ]
+}

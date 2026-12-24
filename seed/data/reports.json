@@ -1,0 +1,131 @@
+{
+  "reports": [
+    {
+      "report_id": "5eed0000-0000-4000-8000-000000000101",
+      "account_ref": "ACC-0042",
+      "bank_code": "TCB",
+      "reporter": "seed-reporter-01",
+      "channel": "Zalo",
+      "description": "Du lieu gia: mua hang khong nhan duoc",
+      "status": "APPROVED",
+      "created_at": "2026-12-05T02:00:00Z",
+      "reviewed_by": "demo-admin-01",
+      "reviewed_at": "2026-12-06T03:00:00Z",
+      "review_reason": "Du lieu gia: anh chung minh ro rang"
+    },
+    {
+      "report_id": "5eed0000-0000-4000-8000-000000000102",
+      "account_ref": "ACC-0042",
+      "bank_code": "TCB",
+      "reporter": "demo-user-01",
+      "channel": "Facebook",
+      "description": "Du lieu gia: dat coc xong bi chan",
+      "status": "PENDING",
+      "created_at": "2026-12-20T08:00:00Z"
+    },
+    {
+      "report_id": "5eed0000-0000-4000-8000-000000000201",
+      "account_ref": "ACC-0101",
+      "bank_code": "MB",
+      "reporter": "seed-reporter-01",
+      "channel": "Zalo",
+      "description": "Du lieu gia: gia danh nhan vien giao hang",
+      "status": "APPROVED",
+      "created_at": "2026-12-02T02:00:00Z",
+      "reviewed_by": "demo-admin-01",
+      "reviewed_at": "2026-12-03T02:00:00Z",
+      "review_reason": "Du lieu gia: khop mo ta"
+    },
+    {
+      "report_id": "5eed0000-0000-4000-8000-000000000202",
+      "account_ref": "ACC-0101",
+      "bank_code": "MB",
+      "reporter": "seed-reporter-02",
+      "channel": "Telegram",
+      "description": "Du lieu gia: moi dau tu lai cao",
+      "status": "APPROVED",
+      "created_at": "2026-12-03T02:00:00Z",
+      "reviewed_by": "demo-admin-01",
+      "reviewed_at": "2026-12-04T02:00:00Z",
+      "review_reason": "Du lieu gia: khop mo ta"
+    },
+    {
+      "report_id": "5eed0000-0000-4000-8000-000000000203",
+      "account_ref": "ACC-0101",
+      "bank_code": "MB",
+      "reporter": "demo-user-01",
+      "channel": "Zalo",
+      "description": "Du lieu gia: chuyen tien xong bi chan",
+      "status": "APPROVED",
+      "created_at": "2026-12-04T02:00:00Z",
+      "reviewed_by": "demo-admin-01",
+      "reviewed_at": "2026-12-05T02:00:00Z",
+      "review_reason": "Du lieu gia: khop mo ta"
+    },
+    {
+      "report_id": "5eed0000-0000-4000-8000-000000000204",
+      "account_ref": "ACC-0101",
+      "bank_code": "MB",
+      "reporter": "seed-reporter-04",
+      "channel": "Khac",
+      "description": "Du lieu gia: khong co bang chung ro",
+      "status": "REJECTED",
+      "created_at": "2026-12-06T02:00:00Z",
+      "reviewed_by": "demo-admin-01",
+      "reviewed_at": "2026-12-07T02:00:00Z",
+      "review_reason": "Du lieu gia: anh khong lien quan"
+    },
+    {
+      "report_id": "5eed0000-0000-4000-8000-000000000301",
+      "account_ref": "ACC-0102",
+      "bank_code": "ACB",
+      "reporter": "seed-reporter-01",
+      "channel": "Facebook",
+      "description": "Du lieu gia: ban hang online gia",
+      "status": "APPROVED",
+      "created_at": "2026-12-01T02:00:00Z",
+      "reviewed_by": "demo-admin-01",
+      "reviewed_at": "2026-12-02T02:00:00Z",
+      "review_reason": "Du lieu gia: khop mo ta"
+    },
+    {
+      "report_id": "5eed0000-0000-4000-8000-000000000302",
+      "account_ref": "ACC-0102",
+      "bank_code": "ACB",
+      "reporter": "seed-reporter-02",
+      "channel": "Facebook",
+      "description": "Du lieu gia: ban hang online gia",
+      "status": "APPROVED",
+      "created_at": "2026-12-02T02:00:00Z",
+      "reviewed_by": "demo-admin-01",
+      "reviewed_at": "2026-12-03T02:00:00Z",
+      "review_reason": "Du lieu gia: khop mo ta"
+    },
+    {
+      "report_id": "5eed0000-0000-4000-8000-000000000303",
+      "account_ref": "ACC-0102",
+      "bank_code": "ACB",
+      "reporter": "seed-reporter-03",
+      "channel": "Zalo",
+      "description": "Du lieu gia: nhan thuong phai dong phi",
+      "status": "APPROVED",
+      "created_at": "2026-12-03T02:00:00Z",
+      "reviewed_by": "demo-admin-01",
+      "reviewed_at": "2026-12-04T02:00:00Z",
+      "review_reason": "Du lieu gia: khop mo ta"
+    },
+    {
+      "report_id": "5eed0000-0000-4000-8000-000000000304",
+      "account_ref": "ACC-0102",
+      "bank_code": "ACB",
+      "reporter": "seed-reporter-04",
+      "channel": "Zalo",
+      "description": "Du lieu gia: nhan thuong phai dong phi",
+      "status": "APPROVED",
+      "created_at": "2026-12-04T02:00:00Z",
+      "reviewed_by": "demo-admin-01",
+      "reviewed_at": "2026-12-05T02:00:00Z",
+      "review_reason": "Du lieu gia: khop mo ta"
+    }
+  ]
+}
