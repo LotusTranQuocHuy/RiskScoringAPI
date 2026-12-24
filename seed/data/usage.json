@@ -1,0 +1,14 @@
+{
+  "note": "hours_ago va days_ago tinh tu luc nap; loader tu dat expires_at (ACC 3 ngay, STAT 90 ngay).",
+  "lookup_counts": [
+    { "account_ref": "ACC-0102", "hours_ago": 1, "count": 1 },
+    { "account_ref": "ACC-0102", "hours_ago": 2, "count": 2 },
+    { "account_ref": "ACC-0102", "hours_ago": 4, "count": 1 },
+    { "account_ref": "ACC-0102", "hours_ago": 6, "count": 2 }
+  ],
+  "daily_stats": [
+    { "days_ago": 1, "total": 40, "green": 30, "yellow": 6, "red": 4, "partial": 5, "throttled": 1 },
+    { "days_ago": 2, "total": 35, "green": 27, "yellow": 5, "red": 3, "partial": 4, "throttled": 0 },
+    { "days_ago": 3, "total": 28, "green": 22, "yellow": 4, "red": 2, "partial": 3, "throttled": 0 }
+  ]
+}

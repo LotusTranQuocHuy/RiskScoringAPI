@@ -1,0 +1,58 @@
+{
+  "accounts": [
+    {
+      "account_id": "ACC-0001",
+      "owner": "demo-user-01",
+      "bank_code": "VCB",
+      "account_number": "9999000001",
+      "holder_name_masked": "DEMO V*** A",
+      "balance": 50000000,
+      "currency": "VND"
+    },
+    {
+      "account_id": "ACC-0002",
+      "owner": "seed-owner-01",
+      "bank_code": "VCB",
+      "account_number": "9999000002",
+      "holder_name_masked": "DEMO T*** B",
+      "balance": 10000000,
+      "currency": "VND"
+    },
+    {
+      "account_id": "ACC-0003",
+      "owner": "seed-owner-02",
+      "bank_code": "BIDV",
+      "account_number": "9999000003",
+      "holder_name_masked": "DEMO V*** C",
+      "balance": 1000000,
+      "currency": "VND"
+    },
+    {
+      "account_id": "ACC-0042",
+      "owner": "demo-user-02",
+      "bank_code": "TCB",
+      "account_number": "9999000042",
+      "holder_name_masked": "DEMO T*** D",
+      "balance": 5000000,
+      "currency": "VND"
+    },
+    {
+      "account_id": "ACC-0101",
+      "owner": "seed-owner-03",
+      "bank_code": "MB",
+      "account_number": "9999000101",
+      "holder_name_masked": "DEMO V*** E",
+      "balance": 2000000,
+      "currency": "VND"
+    },
+    {
+      "account_id": "ACC-0102",
+      "owner": "seed-owner-04",
+      "bank_code": "ACB",
+      "account_number": "9999000102",
+      "holder_name_masked": "DEMO V*** G",
+      "balance": 3000000,
+      "currency": "VND"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "users": [
+    { "user_key": "demo-user-01", "role": "USER", "email": "demo-user-01@example.com", "note": "Nguoi gui trong demo chuyen tien" },
+    { "user_key": "demo-user-02", "role": "USER", "email": "demo-user-02@example.com", "note": "Chu tai khoan ACC-0042, dang khieu nai" },
+    { "user_key": "demo-admin-01", "role": "ADMIN", "email": "demo-admin-01@example.com", "note": "Duyet bao cao va khieu nai" }
+  ],
+  "seed_only_ids": ["seed-owner-01", "seed-owner-02", "seed-owner-03", "seed-owner-04", "seed-reporter-01", "seed-reporter-02", "seed-reporter-03", "seed-reporter-04"]
+}
