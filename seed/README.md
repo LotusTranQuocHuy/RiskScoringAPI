@@ -77,7 +77,7 @@ Kế hoạch nạp:
 
 ## 5. Cần hỏi nhóm
 
-Đã chốt (24/12, nhóm trưởng): `account_hash` là HMAC của số tài khoản (giả định); chuẩn hóa = bỏ khoảng trắng + ghép mã ngân hàng; mã ngân hàng dùng mã thật của các ngân hàng Việt Nam; che tên dạng `V***`; trung bình 30 ngày chỉ tính lệnh COMPLETED; khóa HMAC dùng 32 byte giải mã từ hex; bảng Accounts có thêm thuộc tính `bank_code` (không đổi khóa, không sửa template). GSI `ByNumber` giữ nguyên; code Query theo `account_number` rồi lọc theo `bank_code`. Các giá trị (tạm) bên dưới dùng cho seed cho đến khi có câu trả lời.
+Đã chốt (24/12, nhóm trưởng): `account_hash` là HMAC của số tài khoản (giả định); chuẩn hóa = bỏ khoảng trắng + ghép mã ngân hàng; mã ngân hàng dùng mã thật của các ngân hàng Việt Nam; che tên dạng `V***`; trung bình 30 ngày chỉ tính lệnh COMPLETED; khóa HMAC dùng 32 byte giải mã từ hex; bảng Accounts có thêm thuộc tính `bank_code` (không đổi khóa, không sửa template). GSI `ByNumber` giữ nguyên; code Query theo `account_number` rồi lọc theo `bank_code`. Số tài khoản che trong phản hồi API (`account_number_masked`) giữ 4 số cuối, ví dụ `******0102`. Ví dụ trong `openapi.yaml` dùng `user_id` dạng `demo-user-01` cho dễ đọc; giá trị thật là UUID của Cognito. Các giá trị (tạm) bên dưới dùng cho seed cho đến khi có câu trả lời.
 
 | # | Câu hỏi | Hỏi ai | Giá trị tạm trong seed |
 |---|---|---|---|
