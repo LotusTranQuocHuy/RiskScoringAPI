@@ -189,6 +189,17 @@
       }
     },
     {
+      "Sid": "IamPutBoundaryOnLambdaRoles",
+      "Effect": "Allow",
+      "Action": "iam:PutRolePermissionsBoundary",
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/risk-scoring-dev-*",
+      "Condition": {
+        "StringEquals": {
+          "iam:PermissionsBoundary": "arn:aws:iam::ACCOUNT_ID:policy/risk-scoring-dev-lambda-boundary"
+        }
+      }
+    },
+    {
       "Sid": "IamPassRoleToLambdaOnly",
       "Effect": "Allow",
       "Action": "iam:PassRole",
