@@ -1,0 +1,86 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LogsWriteDevLambda",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:ap-southeast-1:ACCOUNT_ID:log-group:/aws/lambda/risk-scoring-dev-*:*"
+    },
+    {
+      "Sid": "DynamoDbDevItemsReadWrite",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:BatchWriteItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:ap-southeast-1:ACCOUNT_ID:table/risk-scoring-dev-*",
+        "arn:aws:dynamodb:ap-southeast-1:ACCOUNT_ID:table/risk-scoring-dev-*/index/*"
+      ]
+    },
+    {
+      "Sid": "SqsDevSendReceiveDelete",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:SendMessage",
+        "sqs:ReceiveMessage",
+        "sqs:DeleteMessage",
+        "sqs:GetQueueAttributes"
+      ],
+      "Resource": "arn:aws:sqs:ap-southeast-1:ACCOUNT_ID:risk-scoring-dev-*"
+    },
+    {
+      "Sid": "S3DevEvidenceObjectsReadWrite",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::risk-scoring-dev-evidence-*/*"
+    },
+    {
+      "Sid": "SsmReadDevParameters",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:ap-southeast-1:ACCOUNT_ID:parameter/risk-scoring/dev/*"
+    },
+    {
+      "Sid": "KmsForS3SseKmsViaS3Only",
+      "Effect": "Allow",
+      "Action": [
+        "kms:GenerateDataKey",
+        "kms:Decrypt"
+      ],
+      "Resource": "arn:aws:kms:ap-southeast-1:ACCOUNT_ID:key/*",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "s3.ap-southeast-1.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "KmsDecryptDevSecureStringViaSsmOnly",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "arn:aws:kms:ap-southeast-1:ACCOUNT_ID:key/*",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "ssm.ap-southeast-1.amazonaws.com"
+        },
+        "StringLike": {
+          "kms:EncryptionContext:PARAMETER_ARN": "arn:aws:ssm:ap-southeast-1:ACCOUNT_ID:parameter/risk-scoring/dev/*"
+        }
+      }
+    }
+  ]
+}
