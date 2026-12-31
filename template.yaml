@@ -29,6 +29,7 @@ Globals:
     Architectures: [arm64]
     MemorySize: 256
     Timeout: 10
+    PermissionsBoundary: !Sub arn:aws:iam::${AWS::AccountId}:policy/risk-scoring-dev-lambda-boundary
     Environment:
       Variables:
         APP_ENV: !Ref Env
