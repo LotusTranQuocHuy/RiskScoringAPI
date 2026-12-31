@@ -157,20 +157,31 @@
       "Sid": "IamLambdaRoles",
       "Effect": "Allow",
       "Action": [
-        "iam:CreateRole",
-        "iam:DeleteRole",
         "iam:GetRole",
-        "iam:UpdateAssumeRolePolicy",
         "iam:TagRole",
         "iam:UntagRole",
         "iam:ListRoleTags",
-        "iam:PutRolePolicy",
-        "iam:DeleteRolePolicy",
         "iam:GetRolePolicy",
         "iam:ListRolePolicies",
         "iam:ListAttachedRolePolicies"
       ],
       "Resource": "arn:aws:iam::ACCOUNT_ID:role/risk-scoring-dev-*"
+    },
+    {
+      "Sid": "IamWriteRolesOnlyWithBoundary",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy"
+      ],
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/risk-scoring-dev-*",
+      "Condition": {
+        "StringEquals": {
+          "iam:PermissionsBoundary": "arn:aws:iam::ACCOUNT_ID:policy/risk-scoring-dev-lambda-boundary"
+        }
+      }
     },
     {
       "Sid": "IamAttachOnlyLambdaBasicExecution",
@@ -181,6 +192,9 @@
       ],
       "Resource": "arn:aws:iam::ACCOUNT_ID:role/risk-scoring-dev-*",
       "Condition": {
+        "StringEquals": {
+          "iam:PermissionsBoundary": "arn:aws:iam::ACCOUNT_ID:policy/risk-scoring-dev-lambda-boundary"
+        },
         "ArnEquals": {
           "iam:PolicyARN": [
             "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
@@ -198,6 +212,29 @@
           "iam:PermissionsBoundary": "arn:aws:iam::ACCOUNT_ID:policy/risk-scoring-dev-lambda-boundary"
         }
       }
+    },
+    {
+      "Sid": "DenyRemovingRoleBoundary",
+      "Effect": "Deny",
+      "Action": "iam:DeleteRolePermissionsBoundary",
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/*"
+    },
+    {
+      "Sid": "DenyChangingBoundaryPolicy",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreatePolicyVersion",
+        "iam:SetDefaultPolicyVersion",
+        "iam:DeletePolicyVersion",
+        "iam:DeletePolicy"
+      ],
+      "Resource": "arn:aws:iam::ACCOUNT_ID:policy/risk-scoring-dev-lambda-boundary"
+    },
+    {
+      "Sid": "DenyUpdatingRoleTrust",
+      "Effect": "Deny",
+      "Action": "iam:UpdateAssumeRolePolicy",
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/*"
     },
     {
       "Sid": "IamPassRoleToLambdaOnly",
