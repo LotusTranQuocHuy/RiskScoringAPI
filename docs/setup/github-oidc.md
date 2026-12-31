@@ -63,6 +63,17 @@ Role Lambda do SAM sinh có trần quyền `risk-scoring-dev-lambda-boundary` (b
 - Deploy xanh không có nghĩa hàm đủ quyền: hàm dùng quyền vượt trần sẽ `AccessDenied` lúc chạy, xem CloudWatch Logs.
 - Đổi trust policy của role Lambda cần admin làm tay.
 
+### Kiểm tra bằng IAM Policy Simulator (31/12/2026)
+
+Chạy `aws iam simulate-principal-policy` với role `risk-scoring-github-deploy-dev`, tài nguyên giả `role/risk-scoring-dev-test` (chỉ mô phỏng, không tạo gì):
+
+| Thử | Kết quả |
+|---|---|
+| `CreateRole`, `PutRolePolicy` không có trần | `implicitDeny` |
+| `CreateRole`, `PutRolePolicy`, `DeleteRole` có trần | `allowed` |
+| `PutRolePermissionsBoundary` với trần khác (`AdministratorAccess`) | `implicitDeny` |
+| `DeleteRolePermissionsBoundary`, `CreatePolicyVersion` trên policy trần, `UpdateAssumeRolePolicy` | `explicitDeny` |
+
 ## Rủi ro còn lại
 
 Ai merge được code vào `main` vẫn có thể tạo một role mới `risk-scoring-dev-*` có gắn trần nhưng trust cho người ngoài, vì IAM không đọc nội dung trust policy. Người ngoài khi đó có quyền trong phạm vi trần, gồm đọc tham số SSM của dev. Giảm thiểu bằng review PR: xem kỹ mọi thay đổi IAM trong template.
