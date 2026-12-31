@@ -55,6 +55,25 @@ Role chỉ có quyền tối thiểu cho stack hiện tại. Khi template thêm 
 - Secret scanning và Push protection bật.
 - Workflow **không bao giờ dùng `pull_request_target`**, và chỉ chạy khi push vào `main`.
 
-## Rủi ro đã biết
+## Permissions boundary cho role Lambda
 
-Role được `iam:PutRolePolicy` trên các role `risk-scoring-dev-*` (Lambda cần). Nội dung policy đó không giới hạn được bằng điều kiện IAM, nên ai merge được code vào `main` về nguyên tắc có thể viết template cấp cho Lambda quyền rộng hơn dự định. Hiện giảm thiểu bằng review PR bắt buộc. Cách xử lý triệt để là **permissions boundary** cho role Lambda (chờ nhóm trưởng quyết định thời điểm làm).
+Role Lambda do SAM sinh có trần quyền `risk-scoring-dev-lambda-boundary` (bản JSON trong `docs/setup/iam/`, policy tạo tay, ngoài stack). Role deploy chỉ được tạo, sửa, xóa role khi role đó gắn đúng trần này, và bị cấm gỡ trần, sửa hoặc xóa policy trần, sửa trust policy của role.
+
+- Template phải giữ `Globals.Function.PermissionsBoundary`. Hàm khai `Role:` riêng thì không được SAM gắn trần.
+- Deploy xanh không có nghĩa hàm đủ quyền: hàm dùng quyền vượt trần sẽ `AccessDenied` lúc chạy, xem CloudWatch Logs.
+- Đổi trust policy của role Lambda cần admin làm tay.
+
+### Kiểm tra bằng IAM Policy Simulator (31/12/2026)
+
+Chạy `aws iam simulate-principal-policy` với role `risk-scoring-github-deploy-dev`, tài nguyên giả `role/risk-scoring-dev-test` (chỉ mô phỏng, không tạo gì):
+
+| Thử | Kết quả |
+|---|---|
+| `CreateRole`, `PutRolePolicy` không có trần | `implicitDeny` |
+| `CreateRole`, `PutRolePolicy`, `DeleteRole` có trần | `allowed` |
+| `PutRolePermissionsBoundary` với trần khác (`AdministratorAccess`) | `implicitDeny` |
+| `DeleteRolePermissionsBoundary`, `CreatePolicyVersion` trên policy trần, `UpdateAssumeRolePolicy` | `explicitDeny` |
+
+## Rủi ro còn lại
+
+Ai merge được code vào `main` vẫn có thể tạo một role mới `risk-scoring-dev-*` có gắn trần nhưng trust cho người ngoài, vì IAM không đọc nội dung trust policy. Người ngoài khi đó có quyền trong phạm vi trần, gồm đọc tham số SSM của dev. Giảm thiểu bằng review PR: xem kỹ mọi thay đổi IAM trong template.
